@@ -25,12 +25,14 @@
 | 安装包信息 | 值 |
 | --- | --- |
 | 文件名 | `GuciaLibrary-Setup-1.1.0.exe` |
-| 大小 | `335,703,083` 字节（约 320.15 MB） |
-| SHA-256 | `08a61d992c1bbd34cb23ee23b916de7c9ccb48bc14efd48875f77a7ba9724679` |
+| 大小 | `335,703,101` 字节（约 320.15 MB） |
+| SHA-256 | `b7bbccfc9dfd91d6cb834adc007f3dad8879ec9c36623f22246ae094084c5460` |
 | 启动器版本 | `1.1.0` |
 | 内置地图版本 | 官方 `v1.0.3`（`dcf0e7e87e89793ce8ba7c2fa4d2e11be8b2d69c`） |
 | 系统要求 | Windows 10/11 x64；无需安装 Node.js |
 | 许可 | 启动器 MIT；地图代码 MulanPSL-1.0，数据与素材适用各自条款 |
+
+> 上表对应本 fork Release 中由 GitHub Actions 构建并发布的安装包附件，下载页同时提供同名 `.sha256` 文件。
 
 ### 安装
 
@@ -107,6 +109,7 @@ Move-Item -LiteralPath releases/.extract/Gucia-Library-Web -Destination app
 # 2. 构建与验证
 cd launcher
 npm ci
+node node_modules/electron/install.js   # Electron 45 按需下载运行时，构建前先准备好
 npm test
 npm run test:e2e
 npm run build                           # 输出 ..\release\GuciaLibrary-Setup-1.1.0.exe
@@ -115,6 +118,7 @@ npm run test:installer                  # 静默安装到隔离目录 → E2E �
 ```
 
 - 构建使用 `electron-builder` + NSIS（`oneClick: false`、`perMachine: false`）。所有图标、侧栏位图和安装器资源都由 `npm run build` 从源码生成。
+- 仓库还带有 `.github/workflows/build-installer.yml`：在 GitHub 的 Actions 页手动运行 **Build and publish Windows installer**，云端 Windows 运行器会校验官方地图包、重新构建安装包并创建同名 GitHub Release（需要仓库的 Actions 已启用）。
 - `launcher/` 是完整启动器源码；`docs/screenshots/` 是实机截图；`deployment.json` 记录上游版本、提交号、SHA-256、作者链接与发布信息。
 - `.gitignore` 排除了 `app\`、`release\`、`launcher\node_modules\`、`launcher\build\`、`data\`、`releases\*.zip` 等生成物；GitHub Release 只附带最终安装包，不把 320 MB 二进制塞进 Git 历史。
 - 测试用 `GUCIA_DATA_DIR` 把数据隔离在 `data\e2e-runtime`，不读取或污染 `%APPDATA%\GuciaLibrary`。
