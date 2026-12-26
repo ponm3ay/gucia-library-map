@@ -1,0 +1,103 @@
+name: Build and publish Windows installer
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-v1.1.0
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: launcher/package-lock.json
+
+      - name: Prepare official map input
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path releases | Out-Null
+          $zip = 'releases/Gucia-Library-v1.0.3-Web.zip'
+          curl.exe -fL --retry 5 --retry-delay 2 -o $zip 'https://github.com/Mercynuonuo/gucia-library-map/releases/download/v1.0.3/Gucia-Library-v1.0.3-Web.zip'
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to download official map archive.' }
+          $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLower()
+          $manifest = Get-Content -Raw deployment.json | ConvertFrom-Json
+          $expected = $manifest.upstream.sha256.ToLower()
+          if ($actual -ne $expected) { throw "Map archive SHA-256 mismatch: $actual" }
+          Expand-Archive -LiteralPath $zip -DestinationPath releases/.extract -Force
+          Move-Item -LiteralPath releases/.extract/Gucia-Library-Web -Destination app
+
+      - name: Install launcher dependencies
+        working-directory: launcher
+        run: npm ci
+
+      - name: Install Electron runtime
+        working-directory: launcher
+        run: node node_modules/electron/install.js
+
+      - name: Build NSIS installer
+        working-directory: launcher
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run build
+
+      - name: Write checksum
+        shell: pwsh
+        run: |
+          $exe = 'release/GuciaLibrary-Setup-1.1.0.exe'
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $exe).Hash.ToLower()
+          "$hash  GuciaLibrary-Setup-1.1.0.exe" | Set-Content -LiteralPath "$exe.sha256" -Encoding ascii -NoNewline
+          "Installer SHA-256: $hash"
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = 'v1.1.0'
+          $exe = 'release/GuciaLibrary-Setup-1.1.0.exe'
+          $sha = "$exe.sha256"
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $exe).Hash.ToLower()
+          $size = [math]::Round((Get-Item -LiteralPath $exe).Length / 1MB, 2)
+          $body = @"
+          # Gucia Library 桌面启动器 v1.1.0 · Windows x64
+
+          **地图原作者：五号（Hyperlayer）** — 本安装包是第三方桌面封装，不代表原作者发布或背书。
+
+          - 安装包：``GuciaLibrary-Setup-1.1.0.exe``（约 $size MB）
+          - SHA-256：``$hash``
+          - 内置官方地图：v1.0.3（dcf0e7e87e89793ce8ba7c2fa4d2e11be8b2d69c）
+
+          ## 这个版本有什么
+
+          - electron-builder + NSIS 单文件安装包，按当前用户安装，可选目录，自动创建桌面和开始菜单快捷方式，带卸载程序。
+          - 界面：移除本地地址栏，换成「原作者 GitHub」「原作者 B站」「在线网页」三张资源卡；使用说明含项目仓库；封面、页脚与帮助均署名原作者。
+          - 自动适配端口：优先使用记住的端口（首次 41731），被占用时自动顺延到空闲端口并保存，下次复用；手动改端口仍保留占用报错与回滚。
+          - 保留托盘驻留、停止/仅启动、Ctrl+Enter、离线字体和 900×600 紧凑布局。
+
+          ## 原作者与链接
+
+          - 原作者 GitHub：https://github.com/Mercynuonuo
+          - 原作者 B站：https://space.bilibili.com/544927780
+          - 官方在线网页：https://gucia-library.pages.dev/
+          - 上游项目和本 fork 使用说明：https://github.com/ponm3ay/gucia-library-map
+
+          进度保存在浏览器中；更换浏览器、清理站点数据或主动改端口前，请先导出 JSON 备份。
+
+          [![powered by dsh](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
+          "@
+          Set-Content -LiteralPath 'release-notes.md' -Value $body -Encoding utf8
+          gh release create $tag $exe $sha --repo $env:GITHUB_REPOSITORY --target main --title 'Gucia Library 桌面启动器 v1.1.0 · Windows x64' --notes-file release-notes.md --latest
