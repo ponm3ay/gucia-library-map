@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; font-src 'self'; script-src 'self';">
+  <title>Gucia Library · 本地藏书馆</title>
+  <link rel="stylesheet" href="assets/fonts/noto-serif-sc/600.css">
+  <link rel="stylesheet" href="assets/fonts/fonts.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="icon-help" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+      <path d="M9.7 9.2a2.45 2.45 0 1 1 3.75 2.04c-.9.58-1.45 1.05-1.45 2.08"/>
+      <path d="M12 16.9h.01"/>
+    </symbol>
+    <symbol id="icon-sliders" viewBox="0 0 24 24">
+      <path d="M4 7h9M17 7h3M4 17h3M11 17h9"/>
+      <circle cx="15" cy="7" r="2"/>
+      <circle cx="9" cy="17" r="2"/>
+    </symbol>
+    <symbol id="icon-code" viewBox="0 0 24 24">
+      <path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4M13.5 5.5l-3 13"/>
+    </symbol>
+    <symbol id="icon-tv" viewBox="0 0 24 24">
+      <rect x="3.5" y="6.5" width="17" height="12" rx="3"/>
+      <path d="m8 3 4 3.5L16 3M9.3 11v2.8M14.7 11v2.8"/>
+    </symbol>
+    <symbol id="icon-globe" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+      <path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/>
+    </symbol>
+    <symbol id="icon-arrow-right" viewBox="0 0 24 24">
+      <path d="M4.5 12h15M13.5 6l6 6-6 6"/>
+    </symbol>
+    <symbol id="icon-arrow-up-right" viewBox="0 0 24 24">
+      <path d="M7 17 17 7M8 7h9v9"/>
+    </symbol>
+    <symbol id="icon-close" viewBox="0 0 24 24">
+      <path d="M6 6l12 12M18 6 6 18"/>
+    </symbol>
+    <symbol id="icon-minus" viewBox="0 0 24 24">
+      <path d="M5 12h14"/>
+    </symbol>
+    <symbol id="icon-square" viewBox="0 0 24 24">
+      <rect x="5" y="5" width="14" height="14" rx="1.5"/>
+    </symbol>
+    <symbol id="icon-restore" viewBox="0 0 24 24">
+      <rect x="5" y="8" width="11" height="11" rx="1.5"/>
+      <path d="M8.5 8V6.5A1.5 1.5 0 0 1 10 5h7.5A1.5 1.5 0 0 1 19 6.5V14a1.5 1.5 0 0 1-1.5 1.5H16"/>
+    </symbol>
+    <symbol id="icon-folder" viewBox="0 0 24 24">
+      <path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z"/>
+    </symbol>
+    <symbol id="icon-warning" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+      <path d="M12 7.5v5.7M12 16.6h.01"/>
+    </symbol>
+    <symbol id="icon-tray" viewBox="0 0 24 24">
+      <path d="M4 14.5h4l1.5 2.5h5l1.5-2.5h4"/>
+      <path d="M6.2 5.5h11.6l2.7 6.5v5a2 2 0 0 1-2 2H5.5a2 2 0 0 1-2-2v-5Z"/>
+    </symbol>
+    <symbol id="icon-spinner" viewBox="0 0 24 24">
+      <path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5"/>
+    </symbol>
+  </svg>
+
+  <div class="app" id="app" data-status="loading">
+    <header class="titlebar">
+      <div class="window-controls" aria-label="窗口控制">
+        <button class="window-control" id="minimizeBtn" type="button" aria-label="最小化" title="最小化">
+          <svg aria-hidden="true"><use href="#icon-minus"/></svg>
+        </button>
+        <button class="window-control" id="maximizeBtn" type="button" aria-label="最大化" title="最大化">
+          <svg class="icon-maximize" aria-hidden="true"><use href="#icon-square"/></svg>
+          <svg class="icon-restore" aria-hidden="true"><use href="#icon-restore"/></svg>
+        </button>
+        <button class="window-control window-control--close" id="closeBtn" type="button" aria-label="关闭" title="关闭">
+          <svg aria-hidden="true"><use href="#icon-close"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <aside class="cover" aria-label="Gucia Library 白银之城全收集地图">
+      <div class="cover__grain" aria-hidden="true"></div>
+
+      <header class="cover__masthead">
+        <svg class="cover__seal" viewBox="0 0 32 32" aria-hidden="true">
+          <circle cx="16" cy="16" r="14.25" fill="none" stroke="currentColor" stroke-opacity=".36"/>
+          <path d="M16 3.8c.9 6.5 5.7 11.3 12.2 12.2C21.7 16.9 16.9 21.7 16 28.2 15.1 21.7 10.3 16.9 3.8 16 10.3 15.1 15.1 10.3 16 3.8Z" fill="currentColor"/>
+          <circle cx="16" cy="16" r="1.9" fill="#dd5b00"/>
+        </svg>
+        <span class="cover__wordmark">Gucia Library</span>
+        <span class="cover__volume">VOL. 01</span>
+      </header>
+
+      <div class="cover__intro">
+        <p class="cover__overline">Silver Palace · Field Atlas</p>
+        <h1>白银之城<span class="cover__title-mark" aria-hidden="true"></span></h1>
+        <p class="cover__script">Gucia Library</p>
+        <p class="cover__subtitle"><span class="cover__subtitle-line" aria-hidden="true"></span>全收集地图<span class="cover__slash">/</span>离线藏馆</p>
+      </div>
+
+      <div class="cover__art" aria-hidden="true">
+        <svg viewBox="0 0 380 260" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <radialGradient id="fireflyHalo" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(299 137) rotate(90) scale(26)">
+              <stop stop-color="#dd5b00" stop-opacity=".38"/>
+              <stop offset="1" stop-color="#dd5b00" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+
+          <circle cx="190" cy="130" r="114" stroke="currentColor" stroke-opacity=".09"/>
+          <g class="astrolabe-ring">
+            <circle cx="190" cy="130" r="108" stroke="currentColor" stroke-opacity=".28" stroke-width="5" stroke-dasharray=".9 8.84"/>
+            <circle cx="190" cy="130" r="99" stroke="currentColor" stroke-opacity=".12" stroke-dasharray="1 6"/>
+          </g>
+          <circle cx="190" cy="130" r="67" stroke="currentColor" stroke-opacity=".08"/>
+          <circle cx="190" cy="130" r="24" stroke="currentColor" stroke-opacity=".12"/>
+          <path d="M190 16v24M190 220v24M76 130h24M280 130h24" stroke="currentColor" stroke-opacity=".3" stroke-linecap="round"/>
+          <path d="M60 130h260M190 10v240" stroke="currentColor" stroke-opacity=".055"/>
+          <ellipse cx="190" cy="130" rx="168" ry="63" transform="rotate(-24 190 130)" stroke="currentColor" stroke-opacity=".15" stroke-dasharray="1.5 7"/>
+          <ellipse cx="190" cy="130" rx="164" ry="57" transform="rotate(31 190 130)" stroke="currentColor" stroke-opacity=".09" stroke-dasharray="1.5 9"/>
+
+          <path d="M73 164 124 119 166 146 205 107 252 123 299 79" stroke="currentColor" stroke-opacity=".1" stroke-linejoin="round"/>
+          <path class="route-line" d="M73 164C110 95 148 180 205 107S269 144 299 137" stroke="#dd5b00" stroke-opacity=".8" stroke-width="1.3" stroke-linecap="round" stroke-dasharray="2 7"/>
+
+          <g fill="currentColor">
+            <circle cx="73" cy="164" r="2.7" fill-opacity=".72"/>
+            <circle cx="124" cy="119" r="1.8" fill-opacity=".46"/>
+            <circle cx="166" cy="146" r="1.5" fill-opacity=".34"/>
+            <circle cx="205" cy="107" r="2.4" fill-opacity=".68"/>
+            <circle cx="252" cy="123" r="1.6" fill-opacity=".4"/>
+            <circle cx="299" cy="79" r="1.7" fill-opacity=".42"/>
+            <circle cx="130" cy="69" r="1.1" fill-opacity=".5"/>
+            <circle cx="286" cy="183" r="1.3" fill-opacity=".38"/>
+            <circle cx="102" cy="198" r="1.1" fill-opacity=".32"/>
+            <circle cx="257" cy="57" r="1.1" fill-opacity=".52"/>
+            <circle cx="327" cy="101" r="1" fill-opacity=".38"/>
+            <circle cx="51" cy="99" r="1" fill-opacity=".32"/>
+          </g>
+
+          <g stroke="currentColor" stroke-opacity=".36" stroke-linecap="round">
+            <path d="M124 88v9M119.5 92.5h9"/>
+            <path d="M291 203v8M287 207h8"/>
+            <path d="M54 54v7M50.5 57.5h7"/>
+            <path d="M330 59v6M327 62h6"/>
+          </g>
+
+          <g class="firefly">
+            <circle cx="299" cy="137" r="26" fill="url(#fireflyHalo)"/>
+            <circle class="firefly-ring" cx="299" cy="137" r="10.5" stroke="#dd5b00" stroke-opacity=".54"/>
+            <circle cx="299" cy="137" r="4.4" fill="#dd5b00"/>
+            <circle cx="299" cy="137" r="1.5" fill="#f6f5f4" fill-opacity=".75"/>
+          </g>
+
+          <path d="M190 119.5c.6 4.4 3.9 7.7 8.3 8.3-4.4.6-7.7 3.9-8.3 8.3-.6-4.4-3.9-7.7-8.3-8.3 4.4-.6 7.7-3.9 8.3-8.3Z" fill="currentColor" fill-opacity=".72"/>
+          <circle cx="190" cy="130" r="2" fill="#dd5b00"/>
+
+          <g fill="currentColor" fill-opacity=".38" font-family="Consolas, monospace" font-size="7.5" letter-spacing="1.8">
+            <text x="18" y="250">N 31° 14′</text>
+            <text x="282" y="250">PLATE 01</text>
+          </g>
+        </svg>
+      </div>
+
+      <footer class="cover__footer">
+        <span>原作者 · 五号（Hyperlayer）</span>
+        <span class="cover__edition"><i aria-hidden="true"></i>OFFLINE EDITION</span>
+      </footer>
+    </aside>
+
+    <main class="workspace">
+      <div class="workspace__inner">
+        <div class="workspace__top">
+          <span class="eyebrow">Local Desk · 本地启动台</span>
+          <div class="top-actions">
+            <button class="quiet-btn" id="helpBtn" type="button" aria-label="打开使用说明">
+              <svg aria-hidden="true"><use href="#icon-help"/></svg>
+              <span>使用说明</span>
+            </button>
+            <button class="icon-btn" id="settingsBtn" type="button" aria-label="服务设置" title="服务设置">
+              <svg aria-hidden="true"><use href="#icon-sliders"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <section class="hero" aria-labelledby="heroTitle">
+          <h2 id="heroTitle">侦探，欢迎回来。</h2>
+          <p>白银之城的每一处收藏，都已经安放在这台电脑里。</p>
+        </section>
+
+        <section class="service-card" aria-labelledby="serviceTitle">
+          <div class="service-card__header">
+            <div>
+              <span class="card-kicker">LOCAL COLLECTION</span>
+              <h3 id="serviceTitle">本地馆藏服务</h3>
+            </div>
+            <span class="status-pill" id="statusPill">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span id="statusLabel">准备中</span>
+            </span>
+          </div>
+
+          <nav class="resource-links" aria-label="原作者与在线地图链接">
+            <button class="resource-link" type="button" data-link="github" title="原作者 GitHub：https://github.com/Mercynuonuo">
+              <span class="resource-link__top">
+                <span class="resource-link__name"><svg aria-hidden="true"><use href="#icon-code"/></svg>原作者 GitHub</span>
+                <svg class="resource-link__arrow" aria-hidden="true"><use href="#icon-arrow-up-right"/></svg>
+              </span>
+              <span class="resource-link__value">github.com/Mercynuonuo</span>
+            </button>
+            <button class="resource-link" type="button" data-link="bilibili" title="原作者 B站：https://space.bilibili.com/544927780">
+              <span class="resource-link__top">
+                <span class="resource-link__name"><svg aria-hidden="true"><use href="#icon-tv"/></svg>原作者 B站</span>
+                <svg class="resource-link__arrow" aria-hidden="true"><use href="#icon-arrow-up-right"/></svg>
+              </span>
+              <span class="resource-link__value">space.bilibili.com/544927780</span>
+            </button>
+            <button class="resource-link" type="button" data-link="online" title="Gucia Library 在线网页：https://gucia-library.pages.dev/">
+              <span class="resource-link__top">
+                <span class="resource-link__name"><svg aria-hidden="true"><use href="#icon-globe"/></svg>在线网页</span>
+                <svg class="resource-link__arrow" aria-hidden="true"><use href="#icon-arrow-up-right"/></svg>
+              </span>
+              <span class="resource-link__value">gucia-library.pages.dev</span>
+            </button>
+          </nav>
+
+          <div class="card-divider"></div>
+
+          <div class="meta-row">
+            <div class="meta-item">
+              <span class="meta-label">馆藏版本</span>
+              <span class="meta-value" id="versionValue">—</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">访问范围</span>
+              <span class="meta-value">仅本机</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">服务模式</span>
+              <span class="meta-value">离线可用</span>
+            </div>
+          </div>
+
+          <p class="service-message" id="statusMessage" aria-live="polite">正在读取本地馆藏，请稍候…</p>
+
+          <div class="service-actions">
+            <button class="btn btn--primary btn--lg" id="primaryBtn" type="button" disabled>
+              <svg class="btn__icon btn__icon--spinner" aria-hidden="true"><use href="#icon-spinner"/></svg>
+              <span id="primaryLabel">正在准备…</span>
+              <svg class="btn__icon btn__icon--arrow" aria-hidden="true"><use href="#icon-arrow-up-right"/></svg>
+            </button>
+            <button class="btn btn--secondary btn--lg" id="secondaryBtn" type="button" disabled>
+              <span id="secondaryLabel">停止服务</span>
+            </button>
+            <span class="shortcut-hint" id="shortcutHint"><kbd>Ctrl</kbd><kbd>Enter</kbd><span>快速打开</span></span>
+          </div>
+        </section>
+
+        <section class="notes" aria-label="使用提示">
+          <article class="note">
+            <div class="note__top"><span class="note__number">01</span><h4>地图离线可用</h4></div>
+            <p>点位、路线与实景图都在本机，无需连接外网。</p>
+          </article>
+          <article class="note">
+            <div class="note__top"><span class="note__number">02</span><h4>进度留在浏览器</h4></div>
+            <p>换设备或清理数据前，请在地图设置中导出 JSON 备份。</p>
+          </article>
+          <article class="note">
+            <div class="note__top"><span class="note__number">03</span><h4>请用同一地址</h4></div>
+            <p>保持端口不变，原浏览器才能继续读取已有的收集进度。</p>
+          </article>
+        </section>
+
+        <footer class="workspace__footer">
+          <span class="footer-path"><span>数据目录</span><code id="dataDirLabel">—</code></span>
+          <span class="footer-credit"><span id="footerVersion">Gucia Library</span><i aria-hidden="true"></i><span>地图作者 五号（Hyperlayer）</span></span>
+        </footer>
+      </div>
+    </main>
+
+    <dialog class="modal" id="settingsDialog" aria-labelledby="settingsTitle">
+      <form class="dialog-card" id="settingsForm" novalidate>
+        <button class="dialog-close icon-btn" type="button" data-close aria-label="关闭设置" title="关闭">
+          <svg aria-hidden="true"><use href="#icon-close"/></svg>
+        </button>
+        <span class="dialog-kicker">SERVICE SETTINGS</span>
+        <h3 class="dialog-title" id="settingsTitle">服务设置</h3>
+        <p class="dialog-lead">本地地图只在这台电脑上开放，不需要也不应该对局域网公开。</p>
+
+        <label class="field-label" for="portInput">本地端口</label>
+        <div class="port-field" id="portField">
+          <span class="port-field__prefix">127.0.0.1 :</span>
+          <input id="portInput" name="port" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" spellcheck="false" aria-describedby="portHint portError" value="41731">
+        </div>
+        <p class="field-hint" id="portHint">请输入 1024–65535 之间的整数，默认使用 41731。</p>
+
+        <div class="callout">
+          <svg aria-hidden="true"><use href="#icon-warning"/></svg>
+          <p>本地存档按 <strong>浏览器 + 地址 + 端口</strong> 隔离。更改端口后，原地址里的收集进度不会自动出现；建议先在地图「设置 → 进度管理」导出 JSON 备份。</p>
+        </div>
+
+        <p class="form-error" id="portError" role="alert" hidden></p>
+
+        <footer class="dialog-footer">
+          <button class="btn btn--secondary" type="button" data-close>取消</button>
+          <button class="btn btn--primary" id="savePortBtn" type="submit">保存并应用</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <dialog class="modal" id="helpDialog" aria-labelledby="helpTitle">
+      <div class="dialog-card dialog-card--wide">
+        <button class="dialog-close icon-btn" type="button" data-close aria-label="关闭使用说明" title="关闭">
+          <svg aria-hidden="true"><use href="#icon-close"/></svg>
+        </button>
+        <span class="dialog-kicker">FIELD GUIDE</span>
+        <h3 class="dialog-title" id="helpTitle">使用说明</h3>
+        <p class="dialog-lead">第一次来？跟着下面三步，就可以继续你的白银之城探索。</p>
+
+        <ol class="help-steps">
+          <li>
+            <span class="help-step-number">01</span>
+            <div><strong>本地馆藏自动就绪</strong><p>启动器只在本机提供访问，不修改地图文件，也不会把数据发送到外部。</p></div>
+          </li>
+          <li>
+            <span class="help-step-number">02</span>
+            <div><strong>点击「打开地图」开始探索</strong><p>地图会在默认浏览器中打开。所有点位、路线和实景图都已经保存在本机。</p></div>
+          </li>
+          <li>
+            <span class="help-step-number">03</span>
+            <div><strong>需要时最小化到托盘</strong><p>关闭窗口后服务仍会运行；右键系统托盘中的橙色星标，可以重新打开启动台或彻底退出。</p></div>
+          </li>
+        </ol>
+
+        <section class="help-rules" aria-labelledby="helpRulesTitle">
+          <h4 id="helpRulesTitle">关于进度，请记住</h4>
+          <ul>
+            <li><strong>进度保存在当前浏览器。</strong>换电脑、换浏览器或清理浏览器站点数据前，请在地图「设置 → 进度管理」导出 JSON，并保存在地图文件夹之外。</li>
+            <li><strong>本地存档认「地址 + 端口」。</strong>端口被占用时，启动器会自动改用空闲端口并记住；旧存档可在原端口导出，再到新端口导入。</li>
+            <li><strong>更新地图前先备份。</strong>退出启动器后运行新版安装包覆盖安装即可；不要清除浏览器的站点数据。</li>
+          </ul>
+        </section>
+
+        <div class="help-tray">
+          <span class="help-tray__icon"><svg aria-hidden="true"><use href="#icon-tray"/></svg></span>
+          <p><strong>关闭窗口不等于退出服务。</strong>服务运行时，启动器会驻留系统托盘；需要完全退出时，请右键托盘图标并选择「退出 Gucia Library」。</p>
+        </div>
+
+        <div class="help-author">
+          <p class="help-credit"><strong>地图原作者：五号（Hyperlayer）</strong> · 非官方玩家工具。启动器仅提供离线托管，不修改地图内容。</p>
+          <div class="help-author__links" aria-label="原作者相关链接">
+            <button class="inline-link" type="button" data-link="github" title="https://github.com/Mercynuonuo">GitHub 主页</button>
+            <span aria-hidden="true">·</span>
+            <button class="inline-link" type="button" data-link="bilibili" title="https://space.bilibili.com/544927780">B站主页</button>
+            <span aria-hidden="true">·</span>
+            <button class="inline-link" type="button" data-link="online" title="https://gucia-library.pages.dev/">在线网页</button>
+            <span aria-hidden="true">·</span>
+            <button class="inline-link" type="button" data-link="repository" title="https://github.com/Mercynuonuo/gucia-library-map">项目仓库</button>
+          </div>
+        </div>
+        <p class="help-meta" id="helpMeta">本地启动器 · Gucia Library</p>
+
+        <footer class="dialog-footer dialog-footer--help">
+          <div class="dialog-footer__left">
+            <button class="btn btn--secondary btn--small" id="openDataDirBtn" type="button">
+              <svg class="btn__icon" aria-hidden="true"><use href="#icon-folder"/></svg>
+              打开数据目录
+            </button>
+          </div>
+          <button class="btn btn--primary btn--small" type="button" data-close>知道了</button>
+        </footer>
+      </div>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

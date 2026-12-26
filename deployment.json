@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 2,
+  "deployedAt": "2026-12-26T15:02:34+08:00",
+  "packagedAt": "2026-12-26T16:14:50+08:00",
+  "author": {
+    "name": "五号（Hyperlayer）",
+    "github": "https://github.com/Mercynuonuo",
+    "bilibili": "https://space.bilibili.com/544927780",
+    "online": "https://gucia-library.pages.dev/"
+  },
+  "upstream": {
+    "name": "Gucia Library",
+    "repository": "https://github.com/Mercynuonuo/gucia-library-map",
+    "version": "1.0.3",
+    "tag": "v1.0.3",
+    "commit": "dcf0e7e87e89793ce8ba7c2fa4d2e11be8b2d69c",
+    "releaseUrl": "https://github.com/Mercynuonuo/gucia-library-map/releases/tag/v1.0.3",
+    "publishedAt": "2026-12-25T14:11:51Z",
+    "asset": "Gucia-Library-v1.0.3-Web.zip",
+    "sha256": "7f875824716a688e6bbbd55391b9baf84bd20ec8a1c97f786c096be4416e56bc"
+  },
+  "launcher": {
+    "name": "Gucia Library",
+    "version": "1.1.0",
+    "installer": "GuciaLibrary-Setup-1.1.0.exe"
+  }
+}

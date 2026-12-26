@@ -1,0 +1,15 @@
+# Desktop launcher build inputs and outputs
+/app/
+/release/
+/releases/*.zip
+/releases/.extract/
+/releases/.chunks/
+/launcher/node_modules/
+/launcher/build/
+/launcher/tests/.tmp/
+/data/
+
+# Local OS/editor noise
+Thumbs.db
+Desktop.ini
+*.log

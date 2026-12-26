@@ -52,3 +52,18 @@ Gucia Library · `Copyright (c) 2026 Hyperlayer`
 - `data.js`、`indoor-data.js`、`surface-routes.js`、`i18n-data.js` 是随地图提供的点位、奖励、室内地图、路线或多语言数据，不列入上述代码许可。路线排序的**实现**与具体路线的**数据**分别处理。
 - 游戏底图、角色图、点位截图、视频、游戏名称、标志及其他美术素材不在上述代码授权范围内。文件被程序引用或随包附带，不表示本项目授予其转载或商业使用权。
 - Leaflet 和渠道图标使用各自的许可证，而非木兰许可证。详见[第三方声明](THIRD_PARTY_NOTICES.md)。
+
+---
+
+## Windows 桌面启动器与安装包（本 fork 附加）
+
+本 fork 保留原版 Gucia Library 的全部地图代码、数据与提交历史，**地图原作者仍为五号（Hyperlayer）**。在原作者成果之上，这里额外整理了第三方 Windows 桌面封装：
+
+- [下载最新 Windows 安装包](https://github.com/ponm3ay/gucia-library-map/releases/latest)
+- [启动器说明、安装方法与源码构建步骤](LAUNCHER.md)
+- [启动器源码](launcher/) · [部署档案](deployment.json)
+- 原作者主页：[GitHub](https://github.com/Mercynuonuo) · [B站](https://space.bilibili.com/544927780) · [在线地图](https://gucia-library.pages.dev/)
+
+本 fork 的启动器与安装包不代表原作者发布或背书；地图内容的版权与许可仍以上游说明为准。
+
+[![powered by dsh](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)

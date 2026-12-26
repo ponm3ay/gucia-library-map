@@ -1,0 +1,33 @@
+{
+  "name": "gucia-library-launcher",
+  "productName": "Gucia Library",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Unofficial local launcher for Gucia Library · 白银之城全收集地图, by Hyperlayer.",
+  "homepage": "https://github.com/Mercynuonuo/gucia-library-map",
+  "author": "五号（Hyperlayer）",
+  "license": "MIT",
+  "type": "commonjs",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.mjs",
+    "test:e2e": "node tests/e2e.mjs",
+    "test:e2e:built": "node tests/e2e.mjs --target=installed --exe=../release/win-unpacked/GuciaLibrary.exe",
+    "test:installer": "node tests/verify-installer.mjs",
+    "icons": "node scripts/build-icons.mjs",
+    "installer-assets": "node scripts/build-installer-assets.mjs",
+    "dist": "npm run icons && npm run installer-assets && electron-builder --win nsis --x64 --publish never",
+    "build": "npm run dist"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^6.0.0",
+    "@fontsource/cormorant-garamond": "^6.0.0",
+    "@fontsource/noto-serif-sc": "^6.0.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.1",
+    "png-to-ico": "^3.0.2",
+    "sharp": "^0.35.6"
+  }
+}

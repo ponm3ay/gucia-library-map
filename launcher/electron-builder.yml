@@ -1,0 +1,53 @@
+appId: com.gucialibrary.launcher
+productName: Gucia Library
+copyright: Copyright © 2026 五号（Hyperlayer）
+artifactName: GuciaLibrary-Setup-${version}.${ext}
+
+directories:
+  output: ../release
+  buildResources: build
+
+files:
+  - src/**/*
+  - package.json
+  - licenses/**/*
+  - LICENSE
+  - THIRD_PARTY_NOTICES.md
+
+extraResources:
+  - from: ../app
+    to: gucia-app
+  - from: ../deployment.json
+    to: deployment.json
+
+asar: true
+compression: normal
+electronDist: node_modules/electron/dist
+npmRebuild: false
+publish: null
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: assets/icon.ico
+  executableName: GuciaLibrary
+  requestedExecutionLevel: asInvoker
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Gucia Library
+  uninstallDisplayName: Gucia Library · 白银之城本地藏书馆
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+  installerSidebar: installerSidebar.bmp
+  uninstallerSidebar: installerSidebar.bmp
+  installerIcon: installerIcon.ico
+  uninstallerIcon: uninstallerIcon.ico
+  warningsAsErrors: true
