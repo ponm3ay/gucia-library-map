@@ -65,6 +65,16 @@
     <symbol id="icon-spinner" viewBox="0 0 24 24">
       <path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5"/>
     </symbol>
+    <symbol id="icon-sync" viewBox="0 0 24 24">
+      <path d="M19.2 8.5A8 8 0 0 0 5.3 7.2L4 9M4 4.5V9h4.5"/>
+      <path d="M4.8 15.5A8 8 0 0 0 18.7 16.8L20 15M20 19.5V15h-4.5"/>
+    </symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24">
+      <path d="m5 12.5 4.4 4.4L19.2 7"/>
+    </symbol>
+    <symbol id="icon-download" viewBox="0 0 24 24">
+      <path d="M12 3.5v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>
+    </symbol>
   </svg>
 
   <div class="app" id="app" data-status="loading">
@@ -260,20 +270,26 @@
           </div>
         </section>
 
-        <section class="notes" aria-label="使用提示">
-          <article class="note">
-            <div class="note__top"><span class="note__number">01</span><h4>地图离线可用</h4></div>
-            <p>点位、路线与实景图都在本机，无需连接外网。</p>
-          </article>
-          <article class="note">
-            <div class="note__top"><span class="note__number">02</span><h4>进度留在浏览器</h4></div>
-            <p>换设备或清理数据前，请在地图设置中导出 JSON 备份。</p>
-          </article>
-          <article class="note">
-            <div class="note__top"><span class="note__number">03</span><h4>请用同一地址</h4></div>
-            <p>保持端口不变，原浏览器才能继续读取已有的收集进度。</p>
-          </article>
-        </section>
+        <div class="update-slot">
+          <section class="update-panel" id="updatePanel" data-phase="idle" aria-labelledby="updateTitle">
+            <span class="update-panel__icon" aria-hidden="true">
+              <svg id="updateIcon"><use id="updateIconUse" href="#icon-sync"/></svg>
+            </span>
+            <div class="update-panel__content">
+              <div class="update-panel__heading">
+                <h3 id="updateTitle">检查地图更新</h3>
+                <span class="update-panel__badge" id="updateBadge" hidden>新版</span>
+              </div>
+              <p class="update-panel__text" id="updateText" aria-live="polite">启动时自动检查上游 · 国内镜像自动切换</p>
+              <div class="update-progress" id="updateProgress" hidden>
+                <div class="update-progress__track" id="updateBarWrap" role="progressbar" aria-label="下载新版地图进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                  <span class="update-progress__bar" id="updateBar"></span>
+                </div>
+              </div>
+            </div>
+            <button class="update-action" id="updateAction" type="button">检查中…</button>
+          </section>
+        </div>
 
         <footer class="workspace__footer">
           <span class="footer-path"><span>数据目录</span><code id="dataDirLabel">—</code></span>
@@ -341,7 +357,7 @@
           <ul>
             <li><strong>进度保存在当前浏览器。</strong>换电脑、换浏览器或清理浏览器站点数据前，请在地图「设置 → 进度管理」导出 JSON，并保存在地图文件夹之外。</li>
             <li><strong>本地存档认「地址 + 端口」。</strong>端口被占用时，启动器会自动改用空闲端口并记住；旧存档可在原端口导出，再到新端口导入。</li>
-            <li><strong>更新地图前先备份。</strong>退出启动器后运行新版安装包覆盖安装即可；不要清除浏览器的站点数据。</li>
+            <li><strong>更新由启动器负责。</strong>每次启动自动检查上游 Release，可一键切换到新版；进度仍属原浏览器，建议更新前先导出 JSON 备份。</li>
           </ul>
         </section>
 

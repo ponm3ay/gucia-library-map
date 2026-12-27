@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "deployedAt": "2026-12-26T15:02:34+08:00",
-  "packagedAt": "2026-12-26T16:14:50+08:00",
+  "packagedAt": "2026-12-27T22:18:09+08:00",
   "author": {
     "name": "五号（Hyperlayer）",
     "github": "https://github.com/Mercynuonuo",
@@ -21,7 +21,7 @@
   },
   "launcher": {
     "name": "Gucia Library",
-    "version": "1.1.0",
-    "installer": "GuciaLibrary-Setup-1.1.0.exe"
+    "version": "1.2.0",
+    "installer": "GuciaLibrary-Setup-1.2.0.exe"
   }
 }

@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
+import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -76,6 +79,72 @@ async function occupyPort(port = 0) {
 
 await fs.mkdir(shotsDir, { recursive: true });
 await fs.rm(testDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+await fs.mkdir(testDataDir, { recursive: true });
+
+// Local upstream fixture: one metadata feed, one dead mirror, one corrupt mirror and one working mirror.
+const mockRoot = path.join(testDataDir, 'mock-fixture');
+const mockMapRoot = path.join(mockRoot, 'Gucia-Library-Web');
+await fs.mkdir(path.join(mockMapRoot, 'assets'), { recursive: true });
+await fs.writeFile(path.join(mockMapRoot, 'index.html'), '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>Gucia Library</title></head><body><h1>fixture-v1.0.4</h1><script src="./data.js"></script></body></html>');
+await fs.writeFile(path.join(mockMapRoot, 'data.js'), "window.__fixture = 'fixture-v1.0.4';");
+await fs.writeFile(path.join(mockMapRoot, 'assets', 'build.txt'), 'fixture asset');
+const mockZipPath = path.join(mockRoot, 'new-map.zip');
+execFileSync('tar.exe', ['-a', '-c', '-f', mockZipPath, '-C', mockRoot, 'Gucia-Library-Web']);
+const mockZip = await fs.readFile(mockZipPath);
+const mockZipSha256 = crypto.createHash('sha256').update(mockZip).digest('hex');
+const mockAssetName = 'Gucia-Library-v1.0.4-Web.zip';
+const mockRelease = {
+  tag_name: 'v1.0.4',
+  name: 'Gucia Library updater fixture v1.0.4',
+  draft: false,
+  prerelease: false,
+  body: 'Fixture release for automated tests.',
+  html_url: 'https://github.com/Mercynuonuo/gucia-library-map/releases/tag/v1.0.4',
+  published_at: '2026-12-27T00:00:00Z',
+  assets: [
+    { name: mockAssetName, size: mockZip.length, digest: `sha256:${mockZipSha256}` },
+  ],
+};
+const mockCurrentRelease = { ...mockRelease, tag_name: 'v1.0.3', name: 'Gucia Library v1.0.3', html_url: 'https://github.com/Mercynuonuo/gucia-library-map/releases/tag/v1.0.3' };
+let mockMode = 'current';
+const mockRequests = [];
+const mockServer = http.createServer(async (request, response) => {
+  const url = new URL(request.url, 'http://127.0.0.1');
+  if (url.pathname === '/api/latest') {
+    response.writeHead(200, { 'Content-Type': 'application/json' });
+    response.end(JSON.stringify(mockMode === 'current' ? mockCurrentRelease : mockRelease));
+    return;
+  }
+  if (url.pathname.startsWith('/mirror-')) {
+    mockRequests.push(url.pathname + '?range=' + (request.headers.range || ''));
+    if (url.pathname.startsWith('/mirror-a/')) {
+      response.writeHead(503, { 'Content-Type': 'text/plain' });
+      response.end('mirror A is down');
+      return;
+    }
+    if (url.pathname.startsWith('/mirror-b/')) {
+      const corrupt = Buffer.from(mockZip);
+      corrupt[corrupt.length - 1] ^= 0xff;
+      response.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': corrupt.length });
+      response.end(corrupt);
+      return;
+    }
+    if (url.pathname.startsWith('/mirror-c/')) {
+      response.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': mockZip.length });
+      const chunkSize = Math.max(1, Math.ceil(mockZip.length / 4));
+      for (let offset = 0; offset < mockZip.length; offset += chunkSize) {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        response.write(mockZip.subarray(offset, offset + chunkSize));
+      }
+      response.end();
+      return;
+    }
+  }
+  response.writeHead(404, { 'Content-Type': 'text/plain' });
+  response.end('not found');
+});
+await new Promise((resolve) => mockServer.listen(0, '127.0.0.1', resolve));
+launchEnv.GUCIA_UPDATE_TEST_BASE = `http://127.0.0.1:${mockServer.address().port}`;
 const failures = [];
 let app = null;
 let blocker = null;
@@ -107,7 +176,8 @@ try {
   page.on('pageerror', (error) => pageErrors.push(error.message));
 
   await page.waitForFunction(() => document.querySelector('#app')?.dataset.ready === 'true', null, { timeout: 20000 });
-  await page.waitForTimeout(1100);
+  await page.waitForFunction(() => document.querySelector('#updatePanel')?.dataset.phase === 'latest', null, { timeout: 10000 });
+  await page.waitForTimeout(250);
 
   const stubbed = await app.evaluate(({ shell }) => {
     globalThis.__guciaTest = { opened: [], paths: [] };
@@ -160,9 +230,15 @@ try {
   const initial = await uiState();
   check(initial.status === 'running', 'local service starts automatically');
   check(initial.port === 41731, 'default port is 41731');
-  check(initial.launcherVersion === '1.1.0', 'launcher reports version 1.1.0');
+  check(initial.launcherVersion === '1.2.0', 'launcher reports version 1.2.0');
   check(initial.upstream.version === '1.0.3', 'deployment manifest reports upstream map v1.0.3');
   check(initial.upstream.commit === 'dcf0e7e87e89793ce8ba7c2fa4d2e11be8b2d69c', 'map commit is pinned to the v1.0.3 release');
+  check(initial.upstream.source === 'bundled', 'fresh installation starts from the bundled map');
+  check(initial.update?.phase === 'latest' && initial.update.checkedAt > 0, 'startup automatically checks upstream and reports latest');
+  const bootLog = await fs.readFile(path.join(testDataDir, 'logs', 'launcher.log'), 'utf8');
+  check(bootLog.includes('Checking upstream updates (auto)'), 'startup log records the automatic update check');
+  check((await text('#updateTitle')) === '地图已是最新版本 v1.0.3', 'update panel shows the latest-version state');
+  check((await text('#updateAction')) === '重新检查', 'latest state offers a manual re-check');
   check(initial.author?.name === AUTHOR.name, 'state credits the original author as 五号（Hyperlayer）');
   check(initial.links?.github === AUTHOR.github && initial.links?.bilibili === AUTHOR.bilibili && initial.links?.online === AUTHOR.online, 'external link allowlist matches the author and online map');
   check((await text('#primaryLabel')) === '打开地图', 'primary action reads 打开地图 when ready');
@@ -196,7 +272,7 @@ try {
       viewport: { w: innerWidth, h: innerHeight, dpr: devicePixelRatio },
       body: { sw: document.body.scrollWidth, sh: document.body.scrollHeight },
       workspace: { scrollH: workspace.scrollHeight, clientH: workspace.clientHeight, scrollW: workspace.scrollWidth, clientW: workspace.clientWidth },
-      card: rect('.service-card'), links: rect('.resource-links'), notes: rect('.notes'), footer: rect('.workspace__footer'), primary: rect('#primaryBtn'), secondary: rect('#secondaryBtn'), hint: rect('#shortcutHint'),
+      card: rect('.service-card'), links: rect('.resource-links'), updatePanel: rect('#updatePanel'), updateAction: rect('#updateAction'), footer: rect('.workspace__footer'), primary: rect('#primaryBtn'), secondary: rect('#secondaryBtn'), hint: rect('#shortcutHint'),
       coverFooter: rect('.cover__footer'), art: rect('.cover__art'), h1: rect('.cover__intro h1'),
       h1Font: getComputedStyle(document.querySelector('.cover__intro h1')).fontFamily,
       h2Font: getComputedStyle(document.querySelector('#heroTitle')).fontFamily,
@@ -217,11 +293,12 @@ try {
         .filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => `${el.tagName}#${el.id}.${el.className}`),
     };
   });
-  console.log('  viewport:', JSON.stringify(layout.viewport), 'card:', JSON.stringify(layout.card), 'links:', JSON.stringify(layout.links), 'notes:', JSON.stringify(layout.notes), 'footer:', JSON.stringify(layout.footer));
+  console.log('  viewport:', JSON.stringify(layout.viewport), 'card:', JSON.stringify(layout.card), 'links:', JSON.stringify(layout.links), 'updatePanel:', JSON.stringify(layout.updatePanel), 'footer:', JSON.stringify(layout.footer));
   check(layout.viewport.w >= 1000 && layout.viewport.h >= 680, 'window opens at a comfortable desktop size');
   check(layout.body.sw <= layout.viewport.w && layout.body.sh <= layout.viewport.h, 'no page-level overflow');
   check(layout.workspace.scrollH <= layout.workspace.clientH + 1, 'workspace content fits without a scrollbar at default size');
-  check(layout.card.bottom < layout.notes.y && layout.notes.bottom < layout.footer.y, 'card, notes, and footer do not overlap');
+  check(layout.card.bottom < layout.updatePanel.y && layout.updatePanel.bottom < layout.footer.y, 'card, update panel, and footer do not overlap');
+  check(layout.updateAction.right <= layout.updatePanel.right && layout.updateAction.x >= layout.updatePanel.x, 'update action sits inside the update panel');
   check(layout.links.bottom < layout.card.bottom && layout.links.h < 80, 'resource links sit neatly inside the card');
   check(layout.linkGeometry.length === 3 && Math.abs(layout.linkGeometry[0].top - layout.linkGeometry[2].top) < 1, 'resource links form a single tidy row');
   check(layout.linkGeometry.every((link) => !link.labelOverflow && !link.valueOverflow), 'all resource labels and URLs are fully legible at default size');
@@ -327,7 +404,7 @@ try {
   check((await text('#helpDialog')).includes('关闭窗口不等于退出服务'), 'help explains tray behaviour');
   check((await text('#helpDialog')).includes(`地图原作者：${AUTHOR.name}`), 'help dialog credits the original author');
   check((await page.locator('.help-author [data-link]').count()) === 4, 'help provides GitHub, Bilibili, online map and repository links');
-  check((await text('#helpMeta')).includes('v1.0.3') && (await text('#helpMeta')).includes('dcf0e7e87e') && (await text('#helpMeta')).includes('v1.1.0'), 'help shows map version, commit and launcher version');
+  check((await text('#helpMeta')).includes('v1.0.3') && (await text('#helpMeta')).includes('dcf0e7e87e') && (await text('#helpMeta')).includes('v1.2.0'), 'help shows map version, commit and launcher version');
   await page.screenshot({ path: path.join(shotsDir, 'launcher-help.png') });
   check(await clickLink('#helpDialog .help-author [data-link="repository"]', AUTHOR.repository, 'repository link'), 'help link opens the official project repository');
   await page.locator('#openDataDirBtn').click();
@@ -414,7 +491,7 @@ try {
     return {
       viewport: { w: innerWidth, h: innerHeight },
       workspace: { scrollH: workspace.scrollHeight, clientH: workspace.clientHeight, scrollW: workspace.scrollWidth, clientW: workspace.clientWidth },
-      card: rect('.service-card'), links: rect('.resource-links'), notes: rect('.notes'), footer: rect('.workspace__footer'),
+      card: rect('.service-card'), links: rect('.resource-links'), updatePanel: rect('#updatePanel'), updateAction: rect('#updateAction'), footer: rect('.workspace__footer'),
       art: rect('.cover__art'), coverFooter: rect('.cover__footer'), subtitle: rect('.cover__subtitle'),
       linkLabelsClipped: [...document.querySelectorAll('.resource-link__name')].filter((el) => el.scrollWidth > el.clientWidth + 1).length,
       outside: [...document.querySelectorAll('.workspace button, .workspace h2, .workspace p, .workspace h4, .cover h1, .cover footer')]
@@ -427,7 +504,8 @@ try {
   console.log('  compact:', JSON.stringify(compact));
   check(compact.workspace.scrollW <= compact.workspace.clientW && compact.outside.length === 0, 'no horizontal overflow at 900×600');
   check(compact.workspace.scrollH <= compact.workspace.clientH + 1, 'workspace still fits vertically at minimum size');
-  check(compact.card.bottom < compact.notes.top && compact.notes.bottom < compact.footer.top, 'compact card, notes and footer do not overlap');
+  check(compact.card.bottom < compact.updatePanel.top && compact.updatePanel.bottom < compact.footer.top, 'compact card, update panel and footer do not overlap');
+  check(compact.updateAction.left >= compact.updatePanel.left && compact.updateAction.right <= compact.updatePanel.right, 'compact update action stays inside the panel');
   check(compact.links.bottom < compact.card.bottom && compact.linkLabelsClipped === 0, 'compact resource links remain inside the card and readable');
   check(compact.subtitle.bottom < compact.art.top && compact.art.bottom < compact.coverFooter.top, 'compact cover art sits between subtitle and footer');
   await page.screenshot({ path: path.join(shotsDir, 'launcher-compact.png') });
@@ -448,6 +526,41 @@ try {
   });
   await page.waitForTimeout(350);
   check(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()), 'launcher window can be brought back');
+
+  // 7b. One-click upstream map update with automatic mirror fallback.
+  console.log('\n[7b] Upstream map update & automatic mirror fallback');
+  mockMode = 'update';
+  await page.locator('#updateAction').click();
+  await page.waitForFunction(() => document.querySelector('#updatePanel')?.dataset.phase === 'available', null, { timeout: 10000 });
+  check((await text('#updateTitle')) === '上游发布新版 v1.0.4', 'manual check finds the newer upstream release');
+  check(await page.locator('#updateBadge').isVisible(), 'new-version badge is shown when an update is available');
+  check((await text('#updateAction')) === '立即更新', 'available state offers an immediate update action');
+  check((await text('#versionValue')) === 'v1.0.3', 'active map stays on v1.0.3 until the update is installed');
+  check((await text('#updateText')).includes('安装包') && (await text('#updateText')).includes('3 个下载源自动切换'), 'available state shows the installer size and built-in mirror count');
+  await toastIncludes('发现新版 v1.0.4');
+  await page.screenshot({ path: path.join(shotsDir, 'launcher-update-available.png') });
+
+  const mockBefore = mockRequests.length;
+  await page.locator('#updateAction').click();
+  await page.waitForFunction(() => document.querySelector('#updatePanel')?.dataset.phase === 'ready', null, { timeout: 20000 });
+  await page.waitForTimeout(250);
+  const updated = await uiState();
+  check(updated.upstream.version === '1.0.4' && updated.upstream.source === 'downloaded', 'state switches the active map to downloaded v1.0.4');
+  check(updated.update.lastUpdated?.mirror === '镜像 C', 'update falls back A → B → C and reports the working mirror');
+  check(updated.update.attempts.length === 3 && updated.update.attempts[0].result.startsWith('失败') && updated.update.attempts[1].result.startsWith('失败') && updated.update.attempts[2].result === '成功', 'dead and corrupt mirrors are skipped automatically');
+  check((await text('#versionValue')) === 'v1.0.4', 'card shows the updated map version');
+  check((await text('#updateTitle')) === '已更新到 v1.0.4', 'update panel confirms the finished update');
+  check((await text('#updateText')).includes('镜像 C') && (await text('#updateText')).includes('重新打开地图'), 'update panel explains which mirror delivered the verified package');
+  check(await page.locator('#updateProgress').isHidden(), 'progress bar hides after the update completes');
+  const updatedIndex = await (await fetch('http://127.0.0.1:41731/index.html')).text();
+  const updatedData = await (await fetch('http://127.0.0.1:41731/data.js')).text();
+  check(updatedIndex.includes('fixture-v1.0.4') && updatedData.includes('fixture-v1.0.4'), 'local server now serves the new map from the update directory');
+  const stateRecord = JSON.parse(await fs.readFile(path.join(testDataDir, 'map-state.json'), 'utf8'));
+  check(stateRecord.tag === 'v1.0.4' && stateRecord.sha256 === mockZipSha256 && stateRecord.mirror === '镜像 C', 'installed map state persists version, checksum and mirror');
+  const mockUsed = mockRequests.slice(mockBefore);
+  check(mockUsed.some((entry) => entry.startsWith('/mirror-a/')) && mockUsed.some((entry) => entry.startsWith('/mirror-b/')) && mockUsed.some((entry) => entry.startsWith('/mirror-c/')), 'all three mirrors were actually contacted during fallback');
+  await toastIncludes('已更新到 v1.0.4');
+  await page.screenshot({ path: path.join(shotsDir, 'launcher-updated.png') });
 
   // 8. Stop service, then closing the window should exit the app.
   await clickSecondaryAndWait('stopped');
@@ -483,6 +596,7 @@ try {
   autoPage.on('pageerror', (error) => autoErrors.push(error.message));
   await autoPage.waitForFunction(() => document.querySelector('#app')?.dataset.ready === 'true', null, { timeout: 20000 });
   await autoPage.waitForFunction(() => document.querySelector('#app')?.dataset.status === 'running', null, { timeout: 12000 });
+  await autoPage.waitForFunction(() => document.querySelector('#updatePanel')?.dataset.phase === 'latest', null, { timeout: 10000 });
   await autoPage.waitForTimeout(400);
   const adapted = await autoPage.evaluate(() => window.gucia.getState());
   const autoText = async (selector) => (await autoPage.locator(selector).innerText()).trim();
@@ -490,17 +604,19 @@ try {
   check(Number.isInteger(adapted.port) && adapted.port >= 1024 && adapted.port <= 65535, 'auto-selected port is a valid high port');
   check(adapted.configuredPort === adapted.port, 'auto-selected port becomes the remembered port');
   check(adapted.autoPort?.from === 41731 && adapted.autoPort?.to === adapted.port, 'state records the automatic port change');
+  check(adapted.upstream.version === '1.0.4' && adapted.upstream.source === 'downloaded', 'relaunch keeps the downloaded v1.0.4 map active');
+  check(adapted.update?.phase === 'latest', 'relaunch auto-checks upstream against the updated map');
   const autoMessage = await autoText('#statusMessage');
   check(autoMessage.includes(String(adapted.port)) && autoMessage.includes('自动改用') && autoMessage.includes('并保存'), 'UI explains the automatic port change and persistence');
   check((await autoText('#statusLabel')) === '运行中' && (await autoText('#primaryLabel')) === '打开地图', 'launcher is fully usable immediately after auto adaptation');
   check((await probe(adapted.url)).status === 200, 'auto-selected port serves the map');
   const autoLayout = await autoPage.evaluate(() => {
     const card = document.querySelector('.service-card').getBoundingClientRect();
-    const notes = document.querySelector('.notes').getBoundingClientRect();
+    const updatePanel = document.querySelector('#updatePanel').getBoundingClientRect();
     const workspace = document.querySelector('.workspace');
-    return { cardBottom: card.bottom, notesTop: notes.top, workspaceScrollH: workspace.scrollHeight, workspaceClientH: workspace.clientHeight, messageLines: Math.round(document.querySelector('#statusMessage').getBoundingClientRect().height / parseFloat(getComputedStyle(document.querySelector('#statusMessage')).lineHeight)) };
+    return { cardBottom: card.bottom, updatePanelTop: updatePanel.top, workspaceScrollH: workspace.scrollHeight, workspaceClientH: workspace.clientHeight, messageLines: Math.round(document.querySelector('#statusMessage').getBoundingClientRect().height / parseFloat(getComputedStyle(document.querySelector('#statusMessage')).lineHeight)) };
   });
-  check(autoLayout.workspaceScrollH <= autoLayout.workspaceClientH + 1 && autoLayout.cardBottom < autoLayout.notesTop, 'auto-port notice fits without overlap or scrollbar at default size');
+  check(autoLayout.workspaceScrollH <= autoLayout.workspaceClientH + 1 && autoLayout.cardBottom < autoLayout.updatePanelTop, 'auto-port notice fits without overlap or scrollbar at default size');
   check(autoLayout.messageLines <= 2, `auto-port notice stays concise (${autoLayout.messageLines} line(s))`);
   check(JSON.parse(await fs.readFile(configPath, 'utf8')).port === adapted.port, 'auto-selected port is saved to config for this machine');
   check((await autoPage.locator('#addressValue').count()) === 0, 'adapted running screen still omits the local address row');
@@ -527,12 +643,15 @@ try {
   relaunchPage.on('pageerror', (error) => relaunchErrors.push(error.message));
   await relaunchPage.waitForFunction(() => document.querySelector('#app')?.dataset.ready === 'true', null, { timeout: 20000 });
   await relaunchPage.waitForFunction(() => document.querySelector('#app')?.dataset.status === 'running', null, { timeout: 12000 });
+  await relaunchPage.waitForFunction(() => document.querySelector('#updatePanel')?.dataset.phase === 'latest', null, { timeout: 10000 });
   await relaunchPage.waitForTimeout(300);
   const relaunched = await relaunchPage.evaluate(() => window.gucia.getState());
   check(relaunched.status === 'running' && relaunched.port === adapted.port, `next launch reuses saved port ${adapted.port}`);
   check(relaunched.autoPort === null, 'no further port switch is needed on relaunch');
   check((await relaunchPage.locator('#statusMessage').innerText()).includes('运行正常'), 'normal status message returns when the saved port is free');
   check((await probe(relaunched.url)).status === 200, 'remembered port serves the map on relaunch');
+  check(relaunched.upstream.version === '1.0.4' && relaunched.upstream.source === 'downloaded' && relaunched.update?.phase === 'latest', 'relaunch keeps v1.0.4 active and automatic update check reports latest');
+  check((await (await fetch(`${relaunched.url}data.js`)).text()).includes('fixture-v1.0.4'), 'remembered port continues serving the updated map');
   for (const openBlocker of [blocker, blocker2]) {
     if (openBlocker) await new Promise((resolve) => openBlocker.close(resolve));
   }
@@ -566,6 +685,8 @@ try {
   if (blocker) await new Promise((resolve) => blocker.close(resolve)).catch(() => {});
   if (blocker2) await new Promise((resolve) => blocker2.close(resolve)).catch(() => {});
   if (app) await app.close().catch(() => {});
+  mockServer.closeAllConnections?.();
+  await new Promise((resolve) => mockServer.close(resolve)).catch(() => {});
   await delay(300);
   await fs.rm(testDataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 }).catch(() => {});
   if (failures.length > 0) {

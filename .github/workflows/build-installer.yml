@@ -7,7 +7,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-v1.1.0
+  group: release-windows
   cancel-in-progress: false
 
 jobs:
@@ -48,56 +48,64 @@ jobs:
         working-directory: launcher
         run: node node_modules/electron/install.js
 
+      - name: Unit tests
+        working-directory: launcher
+        run: npm test
+
       - name: Build NSIS installer
         working-directory: launcher
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: npm run build
 
-      - name: Write checksum
+      - name: Write checksum and release notes
         shell: pwsh
         run: |
-          $exe = 'release/GuciaLibrary-Setup-1.1.0.exe'
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content -Raw launcher/package.json | ConvertFrom-Json).version
+          $exe = "release/GuciaLibrary-Setup-$version.exe"
           $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $exe).Hash.ToLower()
-          "$hash  GuciaLibrary-Setup-1.1.0.exe" | Set-Content -LiteralPath "$exe.sha256" -Encoding ascii -NoNewline
-          "Installer SHA-256: $hash"
-
-      - name: Publish GitHub Release
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          $tag = 'v1.1.0'
-          $exe = 'release/GuciaLibrary-Setup-1.1.0.exe'
-          $sha = "$exe.sha256"
-          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $exe).Hash.ToLower()
+          "$hash  GuciaLibrary-Setup-$version.exe" | Set-Content -LiteralPath "$exe.sha256" -Encoding ascii -NoNewline
           $size = [math]::Round((Get-Item -LiteralPath $exe).Length / 1MB, 2)
+          "Installer SHA-256: $hash"
           $body = @"
-          # Gucia Library 桌面启动器 v1.1.0 · Windows x64
+          # Gucia Library 桌面启动器 v$version · Windows x64
 
           **地图原作者：五号（Hyperlayer）** — 本安装包是第三方桌面封装，不代表原作者发布或背书。
 
-          - 安装包：``GuciaLibrary-Setup-1.1.0.exe``（约 $size MB）
+          - 安装包：``GuciaLibrary-Setup-$version.exe``（约 $size MB）
           - SHA-256：``$hash``
-          - 内置官方地图：v1.0.3（dcf0e7e87e89793ce8ba7c2fa4d2e11be8b2d69c）
+          - 内置官方地图：v1.0.3；启动器启动后会自动检查原作者上游 Release 并提示新版
 
           ## 这个版本有什么
 
-          - electron-builder + NSIS 单文件安装包，按当前用户安装，可选目录，自动创建桌面和开始菜单快捷方式，带卸载程序。
-          - 界面：移除本地地址栏，换成「原作者 GitHub」「原作者 B站」「在线网页」三张资源卡；使用说明含项目仓库；封面、页脚与帮助均署名原作者。
-          - 自动适配端口：优先使用记住的端口（首次 41731），被占用时自动顺延到空闲端口并保存，下次复用；手动改端口仍保留占用报错与回滚。
-          - 保留托盘驻留、停止/仅启动、Ctrl+Enter、离线字体和 900×600 紧凑布局。
+          - **地图自动更新**：每次打开启动器自动检查上游 GitHub Release；发现新版后可一键更新。下载走国内多镜像（ghproxy.mihomo.me、gh-proxy.org、ghproxy.net、gh.nxnow.top、gh.sixyin.com、gh-proxy.com、GitHub 直连、ghfast.top、github.moeyy.xyz、gh.llkk.cc），失败、超时或校验不一致会自动切换到下一个镜像并可断点续传；下载后必须通过上游 SHA-256 校验，解压后切换地图并写入本机状态。更新失败保留旧版，可重试。
+          - 更新面板实时显示最新/新版/下载进度/当前镜像/完成状态；地图仍保存在本机，可离线使用。更新的是地图本体，启动器自身仍用新版安装包升级。
+          - 界面：保留原作者 GitHub、原作者 B站、在线网页资源卡；移除本地地址栏；托盘驻留、一键打开/停止/仅启动、Ctrl+Enter、900×600 紧凑布局。
+          - **每个玩家自动适配端口**：优先记住的端口（首次 41731）；被占用时自动顺延到空闲端口并保存，下次复用。手动改端口仍保留占用报错与回滚。
+          - 卸载不会删除浏览器里的地图进度。
 
           ## 原作者与链接
 
           - 原作者 GitHub：https://github.com/Mercynuonuo
           - 原作者 B站：https://space.bilibili.com/544927780
           - 官方在线网页：https://gucia-library.pages.dev/
-          - 上游项目和本 fork 使用说明：https://github.com/ponm3ay/gucia-library-map
+          - 上游项目与使用说明：https://github.com/ponm3ay/gucia-library-map
 
           进度保存在浏览器中；更换浏览器、清理站点数据或主动改端口前，请先导出 JSON 备份。
 
           [![powered by dsh](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
           "@
           Set-Content -LiteralPath 'release-notes.md' -Value $body -Encoding utf8
-          gh release create $tag $exe $sha --repo $env:GITHUB_REPOSITORY --target main --title 'Gucia Library 桌面启动器 v1.1.0 · Windows x64' --notes-file release-notes.md --latest
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content -Raw launcher/package.json | ConvertFrom-Json).version
+          $tag = "v$version"
+          $exe = "release/GuciaLibrary-Setup-$version.exe"
+          $sha = "$exe.sha256"
+          gh release create $tag $exe $sha --repo $env:GITHUB_REPOSITORY --target main --title "Gucia Library 桌面启动器 $tag · Windows x64" --notes-file release-notes.md --latest

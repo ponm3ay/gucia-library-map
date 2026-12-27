@@ -1,9 +1,9 @@
 {
   "name": "gucia-library-launcher",
   "productName": "Gucia Library",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
-  "description": "Unofficial local launcher for Gucia Library · 白银之城全收集地图, by Hyperlayer.",
+  "description": "Unofficial local launcher and map updater for Gucia Library · 白银之城全收集地图, by Hyperlayer.",
   "homepage": "https://github.com/Mercynuonuo/gucia-library-map",
   "author": "五号（Hyperlayer）",
   "license": "MIT",

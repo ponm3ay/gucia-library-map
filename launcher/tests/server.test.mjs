@@ -12,7 +12,7 @@ const { StaticServer, parseRange } = require('../src/server');
 const { DEFAULT_PORT, normalizePort, loadConfig, saveConfig, nextPortCandidates } = require('../src/config');
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const tempRoot = path.join(here, '.tmp');
+const tempRoot = path.join(here, '.tmp', 'server-tests');
 let fixtureDir;
 let server;
 let port;

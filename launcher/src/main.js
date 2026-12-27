@@ -15,6 +15,7 @@ const {
 } = require('electron');
 const { StaticServer } = require('./server');
 const { DEFAULT_PORT, normalizePort, loadConfig, saveConfig, nextPortCandidates } = require('./config');
+const { MapUpdater } = require('./updater');
 
 const AUTHOR_NAME = '五号（Hyperlayer）';
 const EXTERNAL_LINKS = Object.freeze({
@@ -58,8 +59,50 @@ let startPromise = null;
 let hasShownWindow = false;
 let autoPort = null;
 
-const server = new StaticServer({ rootDir: APP_DIR });
+const deployment = readDeploymentInfo();
+const bundledMapInfo = {
+  tag: deployment.upstream?.tag || null,
+  version: deployment.upstream?.version || null,
+  commit: deployment.upstream?.commit || null,
+  sha256: deployment.upstream?.sha256 || null,
+};
+
+function createUpdater() {
+  const options = {
+    bundledDir: APP_DIR,
+    dataDir: DATA_DIR,
+    bundledInfo: bundledMapInfo,
+    log,
+  };
+  // Automated tests point the updater at a local HTTP fixture (metadata + three mirrors).
+  const testBase = process.env.GUCIA_UPDATE_TEST_BASE;
+  if (testBase) {
+    const base = testBase.replace(/\/+$/, '');
+    options.apiEndpoints = [`${base}/api/latest`];
+    options.mirrors = [
+      { id: 'mirror-a', label: '镜像 A', prefix: `${base}/mirror-a/` },
+      { id: 'mirror-b', label: '镜像 B', prefix: `${base}/mirror-b/` },
+      { id: 'mirror-c', label: '镜像 C', prefix: `${base}/mirror-c/` },
+    ];
+    options.apiTimeoutMs = 5000;
+    options.stallTimeoutMs = 4000;
+  }
+  return new MapUpdater(options);
+}
+
+const updater = createUpdater();
+const UPDATE_RECHECK_MS = 30 * 60 * 1000;
+
+function refreshUpdatesIfStale() {
+  if (updater.isBusy()) return;
+  if (Date.now() - updater.lastCheckedAt < UPDATE_RECHECK_MS) return;
+  updater.check({ trigger: 'auto-refresh' }).catch((error) => log('WARN', `Automatic update refresh failed: ${error.message}`));
+}
+
+const server = new StaticServer({ rootDir: updater.getActive().dir });
 server.onRequestError = (error) => log('WARN', `Static server: ${error.message}`);
+updater.activate = (dir) => server.setRoot(dir);
+updater.onChange = () => broadcastState();
 
 function log(level, message) {
   try {
@@ -89,14 +132,14 @@ function readDeploymentInfo() {
   }
 }
 
-const deployment = readDeploymentInfo();
-
 function currentUrl() {
   return `http://127.0.0.1:${server.port ?? config.port}/`;
 }
 
 function getState() {
   const upstream = deployment.upstream || {};
+  const active = updater.getActive();
+  const commit = active.source === 'downloaded' ? active.commit || null : active.commit || upstream.commit || null;
   return {
     status,
     error: lastError,
@@ -107,10 +150,14 @@ function getState() {
     runningSince,
     startedAt: deployment.deployedAt || null,
     upstream: {
-      version: upstream.version || null,
-      tag: upstream.tag || null,
-      commit: upstream.commit || null,
+      version: active.version || upstream.version || null,
+      tag: active.tag || upstream.tag || null,
+      commit,
+      source: active.source,
+      installedAt: active.installedAt || null,
+      mirror: active.mirror || null,
     },
+    update: updater.snapshot(),
     launcherVersion: app.getVersion(),
     author: { name: AUTHOR_NAME },
     links: EXTERNAL_LINKS,
@@ -165,6 +212,7 @@ function showWindow() {
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
+  refreshUpdatesIfStale();
 }
 
 function friendlyStartError(error, port) {
@@ -226,7 +274,7 @@ async function startService(port = config.port, { allowFallback = true } = {}) {
         autoPort = null;
       }
       setStatus('running');
-      log('INFO', `Serving ${APP_DIR} at http://127.0.0.1:${actualPort}/`);
+      log('INFO', `Serving ${updater.getActive().dir} at http://127.0.0.1:${actualPort}/`);
     } catch (error) {
       runningSince = null;
       const message = friendlyStartError(error, port);
@@ -406,6 +454,22 @@ function registerIpc() {
   ipcMain.handle('launcher:stop', () => stopService());
   ipcMain.handle('launcher:open-map', () => openMap());
   ipcMain.handle('launcher:save-port', (_event, port) => changePort(port));
+  ipcMain.handle('launcher:check-updates', async () => {
+    try {
+      await updater.check({ trigger: 'manual' });
+    } catch (error) {
+      log('ERROR', `Manual update check failed unexpectedly: ${error.message}`);
+    }
+    return getState();
+  });
+  ipcMain.handle('launcher:install-update', async () => {
+    try {
+      await updater.installUpdate();
+    } catch (error) {
+      log('ERROR', `Map update failed unexpectedly: ${error.message}`);
+    }
+    return getState();
+  });
   ipcMain.handle('launcher:open-data-folder', async () => {
     const error = await shell.openPath(DATA_DIR);
     return { ok: !error, error };
@@ -454,6 +518,7 @@ if (!gotSingleInstanceLock) {
     await startService(config.port);
     createWindow();
     createTray();
+    updater.check({ trigger: 'auto' }).catch((error) => log('WARN', `Automatic update check failed: ${error.message}`));
   }).catch((error) => {
     log('ERROR', `Fatal startup error: ${error.stack || error.message}`);
     app.quit();

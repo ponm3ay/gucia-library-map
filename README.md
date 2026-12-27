@@ -57,9 +57,10 @@ Gucia Library · `Copyright (c) 2026 Hyperlayer`
 
 ## Windows 桌面启动器与安装包（本 fork 附加）
 
-本 fork 保留原版 Gucia Library 的全部地图代码、数据与提交历史，**地图原作者仍为五号（Hyperlayer）**。在原作者成果之上，这里额外整理了第三方 Windows 桌面封装：
+本 fork 保留原版 Gucia Library 的全部地图代码、数据与提交历史，**地图原作者仍为五号（Hyperlayer）**。在原作者成果之上，这里额外整理了第三方 Windows 桌面封装；启动器每次打开都会检查上游官方 Release，并可从国内多个镜像自动回退下载新版地图：
 
 - [下载最新 Windows 安装包](https://github.com/ponm3ay/gucia-library-map/releases/latest)
+- **地图自动更新**：启动器启动即检查原作者 GitHub Release，发现新版可一键更新；内置 10 个国内/直连下载镜像，失败自动切换并校验 SHA-256
 - [启动器说明、安装方法与源码构建步骤](LAUNCHER.md)
 - [启动器源码](launcher/) · [部署档案](deployment.json)
 - 原作者主页：[GitHub](https://github.com/Mercynuonuo) · [B站](https://space.bilibili.com/544927780) · [在线地图](https://gucia-library.pages.dev/)

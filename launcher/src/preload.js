@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('gucia', {
   stop: () => ipcRenderer.invoke('launcher:stop'),
   openMap: () => ipcRenderer.invoke('launcher:open-map'),
   savePort: (port) => ipcRenderer.invoke('launcher:save-port', port),
+  checkUpdates: () => ipcRenderer.invoke('launcher:check-updates'),
+  installUpdate: () => ipcRenderer.invoke('launcher:install-update'),
   openDataFolder: () => ipcRenderer.invoke('launcher:open-data-folder'),
   openExternal: (kind) => ipcRenderer.invoke('launcher:open-external', kind),
   minimize: () => ipcRenderer.invoke('window:minimize'),

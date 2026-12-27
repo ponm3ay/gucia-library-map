@@ -32,6 +32,16 @@
     helpDialog: $('helpDialog'),
     openDataDirBtn: $('openDataDirBtn'),
     toast: $('toast'),
+    updatePanel: $('updatePanel'),
+    updateTitle: $('updateTitle'),
+    updateText: $('updateText'),
+    updateBadge: $('updateBadge'),
+    updateProgress: $('updateProgress'),
+    updateBar: $('updateBar'),
+    updateBarWrap: $('updateBarWrap'),
+    updateAction: $('updateAction'),
+    updateIconUse: $('updateIconUse'),
+    updateIconWrap: document.querySelector('.update-panel__icon'),
   };
 
   const SAVE_DEFAULT = '保存并应用';
@@ -40,6 +50,29 @@
   let pendingAction = null;
   let toastTimer = null;
   let portWasRunning = false;
+  let updateBusy = false;
+
+  const UPDATE_ICONS = {
+    idle: '#icon-sync',
+    checking: '#icon-sync',
+    latest: '#icon-check',
+    available: '#icon-download',
+    downloading: '#icon-sync',
+    applying: '#icon-sync',
+    ready: '#icon-check',
+    error: '#icon-warning',
+  };
+  const UPDATE_BUSY_PHASES = new Set(['checking', 'downloading', 'applying']);
+  const UPDATE_ACTION_TEXT = {
+    idle: '检查更新',
+    checking: '检查中…',
+    latest: '重新检查',
+    available: '立即更新',
+    downloading: '下载中…',
+    applying: '处理中…',
+    ready: '重新检查',
+    error: '重试',
+  };
 
   const STATUS_COPY = {
     running: {
@@ -94,6 +127,96 @@
     els.portError.hidden = false;
     els.portError.textContent = message;
     els.portField.classList.add('has-error');
+  }
+
+  function formatBytes(bytes) {
+    const value = Number(bytes) || 0;
+    if (value >= 1024 * 1024 * 1024) return `${(value / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+    if (value >= 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+    if (value >= 1024) return `${(value / 1024).toFixed(0)} KB`;
+    return `${value} B`;
+  }
+
+  function syncUpdate() {
+    const update = state?.update;
+    if (!update || !els.updatePanel) {
+      if (els.updatePanel) {
+        els.updatePanel.dataset.phase = 'idle';
+        els.updateTitle.textContent = '检查地图更新';
+        els.updateText.textContent = '启动时自动检查上游 · 国内镜像自动切换';
+        els.updateBadge.hidden = true;
+        els.updateProgress.hidden = true;
+        els.updateAction.textContent = '检查更新';
+        els.updateAction.disabled = !state;
+      }
+      return;
+    }
+    const phase = update.phase || 'idle';
+    const currentVersion = state?.upstream?.version || null;
+    const currentLabel = currentVersion ? `v${currentVersion}` : '当前版本';
+    const progress = update.progress;
+    const available = update.available;
+    const busy = UPDATE_BUSY_PHASES.has(phase) || updateBusy;
+    let title = '检查地图更新';
+    let text = '启动时自动检查上游 · 国内镜像自动切换';
+    let icon = UPDATE_ICONS[phase] || UPDATE_ICONS.idle;
+    let action = UPDATE_ACTION_TEXT[phase] || '检查更新';
+    let showProgress = false;
+    let showBadge = false;
+
+    if (phase === 'checking') {
+      title = '正在检查上游更新…';
+      text = '正在读取官方 Release 信息，请稍候';
+    } else if (phase === 'latest') {
+      title = `地图已是最新版本 ${currentLabel}`;
+      text = '已与上游官方 Release 同步';
+    } else if (phase === 'available' && available) {
+      title = `上游发布新版 v${available.version}`;
+      text = `当前 ${currentLabel} · 安装包 ${formatBytes(available.size)} · ${update.mirrorCount || 10} 个下载源自动切换`;
+      showBadge = true;
+    } else if (phase === 'downloading' && available) {
+      const percent = progress ? Math.max(0, Math.min(100, Math.floor(Number(progress.percent) || 0))) : 0;
+      title = `正在下载新版 v${available.version} · ${percent}%`;
+      if (progress) {
+        text = progress.switching
+          ? `连接中断，正在切换到 ${progress.mirrorLabel}…`
+          : `源 ${progress.mirrorLabel}（${progress.mirrorIndex + 1}/${progress.mirrorCount}）· ${formatBytes(progress.received)} / ${formatBytes(progress.total)}`;
+        showProgress = true;
+      } else {
+        text = '正在准备下载…';
+      }
+    } else if (phase === 'applying') {
+      title = available ? `正在解压并启用新版 v${available.version}…` : '正在解压并启用新版地图…';
+      text = '校验已通过，正在切换本地地图，请稍候';
+    } else if (phase === 'ready') {
+      title = `已更新到 ${currentLabel}`;
+      text = `通过 ${update.lastUpdated?.mirror || 'GitHub'} 下载 · 重新打开地图即可使用新版`;
+    } else if (phase === 'error') {
+      title = update.errorStage === 'update' ? '更新失败' : '检查更新失败';
+      text = update.error || '请检查网络后重试。';
+      icon = UPDATE_ICONS.error;
+      action = '重试';
+    }
+
+    els.updatePanel.dataset.phase = phase;
+    els.updateTitle.textContent = title;
+    els.updateText.textContent = text;
+    els.updateText.title = text;
+    els.updateBadge.hidden = !showBadge;
+    els.updateIconWrap.classList.toggle('is-spinning', phase === 'checking' || phase === 'downloading' || phase === 'applying');
+    els.updateIconUse.setAttribute('href', icon);
+    els.updateProgress.hidden = !showProgress;
+    if (showProgress && progress) {
+      const percent = Math.max(0, Math.min(100, Number(progress.percent) || 0));
+      els.updateBar.style.width = `${percent}%`;
+      els.updateBarWrap.setAttribute('aria-valuenow', String(Math.round(percent)));
+    } else {
+      els.updateBar.style.width = '0%';
+      els.updateBarWrap.setAttribute('aria-valuenow', '0');
+    }
+    els.updateAction.textContent = action;
+    els.updateAction.disabled = busy;
+    els.updateAction.setAttribute('aria-busy', String(busy));
   }
 
   function syncControls() {
@@ -153,9 +276,10 @@
     els.dataDirLabel.textContent = state?.dataDir || '—';
     els.dataDirLabel.title = state?.dataDir || '';
     els.helpMeta.textContent = state
-      ? `${footerVersion}${state.upstream?.commit ? ` · ${state.upstream.commit.slice(0, 10)}` : ''} · 本地启动器 v${state.launcherVersion || '1.1.0'}`
+      ? `${footerVersion}${state.upstream?.commit ? ` · ${state.upstream.commit.slice(0, 10)}` : ''} · 本地启动器 v${state.launcherVersion || '1.2.0'}`
       : '本地启动器 · Gucia Library';
     els.savePortBtn.textContent = portWasRunning ? '保存并重启' : SAVE_DEFAULT;
+    syncUpdate();
   }
 
   function render(nextState) {
@@ -349,11 +473,44 @@
     els.maximizeBtn.title = maximized ? '还原窗口' : '最大化';
   }
 
+  async function handleUpdateAction() {
+    if (!state || updateBusy) return;
+    const update = state.update || { phase: 'idle' };
+    const phase = update.phase || 'idle';
+    if (UPDATE_BUSY_PHASES.has(phase)) return;
+    const isInstall = phase === 'available'
+      || (phase === 'error' && update.errorStage === 'update' && Boolean(update.available));
+    updateBusy = true;
+    syncControls();
+    try {
+      const next = isInstall ? await api.installUpdate() : await api.checkUpdates();
+      render(next);
+      const nextUpdate = next.update || {};
+      if (isInstall && nextUpdate.phase === 'ready') {
+        showToast(`已更新到 v${next.upstream?.version || nextUpdate.lastUpdated?.version || ''}，重新打开地图即可使用。`);
+      } else if (isInstall && nextUpdate.phase === 'error') {
+        showToast(nextUpdate.error || '更新失败，请重试。', 'error');
+      } else if (!isInstall && nextUpdate.phase === 'available' && nextUpdate.available) {
+        showToast(`发现新版 v${nextUpdate.available.version}，可以立即更新。`);
+      } else if (!isInstall && nextUpdate.phase === 'latest') {
+        showToast(`地图已是最新版本${next.upstream?.version ? ` v${next.upstream.version}` : ''}。`);
+      } else if (!isInstall && nextUpdate.phase === 'error') {
+        showToast(nextUpdate.error || '检查更新失败，请重试。', 'error');
+      }
+    } catch (error) {
+      showToast(error?.message || '更新操作没有成功，请重试。', 'error');
+    } finally {
+      updateBusy = false;
+      syncControls();
+    }
+  }
+
   function bindEvents() {
     els.primaryBtn.addEventListener('click', handlePrimary);
     els.secondaryBtn.addEventListener('click', handleSecondary);
     els.settingsBtn.addEventListener('click', openSettings);
     els.helpBtn.addEventListener('click', openHelp);
+    els.updateAction.addEventListener('click', handleUpdateAction);
     els.settingsForm.addEventListener('submit', handleSavePort);
     els.openDataDirBtn.addEventListener('click', handleOpenDataDir);
     for (const link of document.querySelectorAll('[data-link]')) {
@@ -394,7 +551,7 @@
         configuredPort: 41731,
         upstream: {},
         dataDir: '—',
-        launcherVersion: '1.1.0',
+        launcherVersion: '1.2.0',
       };
       render(state);
       showToast('启动器界面未能连接后台，请重新打开启动器。', 'error');

@@ -1,13 +1,21 @@
-# Desktop launcher build inputs and outputs
+# Installed upstream player package (provenance in deployment.json)
 /app/
-/release/
+
+# Downloaded official archive (kept locally for verification/rollback)
 /releases/*.zip
-/releases/.extract/
 /releases/.chunks/
-/launcher/node_modules/
-/launcher/build/
-/launcher/tests/.tmp/
+/releases/.extract/
+
+# Runtime data and caches (recreated by the launcher)
 /data/
+/launcher/node_modules/
+/launcher/tests/.tmp/
+
+# Generated installer and unpacked staging app (recreate with `npm run build`)
+/release/
+
+# Generated NSIS artwork sources (recreate with `npm run installer-assets`)
+/launcher/build/
 
 # Local OS/editor noise
 Thumbs.db

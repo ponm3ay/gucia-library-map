@@ -110,6 +110,13 @@ class StaticServer {
     });
   }
 
+  async setRoot(rootDir) {
+    const resolved = path.resolve(rootDir);
+    await fsp.access(path.join(resolved, 'index.html'), fs.constants.R_OK);
+    this.realRoot = await fsp.realpath(resolved);
+    this.rootDir = resolved;
+  }
+
   async handle(request, response) {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       response.writeHead(405, {
